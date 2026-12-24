@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/models/cart_item.dart';
 import 'package:kitchen_order_mgmt_app/models/order.dart';
 import 'package:kitchen_order_mgmt_app/services/cart_service.dart';
 import 'package:kitchen_order_mgmt_app/services/order_service.dart';
+import 'package:kitchen_order_mgmt_app/widgets/common/veg_mark.dart';
 
 class OrderSummaryScreen extends StatefulWidget {
   final List<CartItem> cartItems;
@@ -25,29 +27,33 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text("Confirm Order"),
-          content: Text("Are you sure you want to place this order?"),
+          title: const Text("Send to the kitchen?"),
+          content: const Text(
+            "Your order will go straight to the kitchen and you can follow it live.",
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text(
-                "Cancel",
-                style: TextStyle(
-                  color: Color(0xFF2E7D32),
-                  fontWeight: FontWeight.bold,
+              child: Text(
+                "Not yet",
+                style: AppText.body(
+                  weight: FontWeight.w700,
+                  color: AppColors.muted,
                 ),
               ),
             ),
             ElevatedButton(
               onPressed: () => Navigator.pop(context, true),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2E7D32),
+                backgroundColor: AppColors.accent,
+                foregroundColor: AppColors.bg,
+                elevation: 0,
               ),
-              child: const Text(
-                "Place Order",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
+              child: Text(
+                "Place order",
+                style: AppText.body(
+                  weight: FontWeight.w700,
+                  color: AppColors.bg,
                 ),
               ),
             ),
@@ -74,28 +80,29 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text("Clear Cart"),
-          content: const Text("Remove all items from the cart?"),
+          title: const Text("Clear cart?"),
+          content: const Text("Remove all items from the table cart?"),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text(
+              child: Text(
                 "Cancel",
-                style: TextStyle(
-                  color: Color(0xFF2E7D32),
-                  fontWeight: FontWeight.bold,
+                style: AppText.body(
+                  weight: FontWeight.w700,
+                  color: AppColors.muted,
                 ),
               ),
             ),
             ElevatedButton(
               onPressed: () => Navigator.pop(context, true),
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              child: const Text(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.nonVeg,
+                foregroundColor: AppColors.text,
+                elevation: 0,
+              ),
+              child: Text(
                 "Clear",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: AppText.body(weight: FontWeight.w700),
               ),
             ),
           ],
@@ -114,169 +121,216 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final itemCount = widget.cartItems.fold<int>(
+      0,
+      (sum, c) => sum + c.quantity,
+    );
+
     return Scaffold(
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF2E7D32),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: AppColors.text,
+        titleSpacing: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              "Order Summary",
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
             Text(
-              "Table ${widget.tableNo}",
-              style: const TextStyle(fontSize: 12, color: Colors.white70),
+              "TABLE ${widget.tableNo}",
+              style: AppText.body(
+                size: 11,
+                weight: FontWeight.w700,
+                color: AppColors.accentSoft,
+                letterSpacing: 3,
+              ),
             ),
+            Text("Your order", style: AppText.display(size: 22)),
           ],
         ),
-
         actions: [
           IconButton(
             onPressed: clearCart,
-            icon: Icon(Icons.remove_shopping_cart_rounded),
-            tooltip: "Clear Cart",
+            icon: const Icon(Icons.delete_outline_rounded),
+            tooltip: "Clear cart",
+            color: AppColors.muted,
           ),
+          const SizedBox(width: 8),
         ],
       ),
 
       // ---------------- Order Items ----------------
-      body: Padding(
-        padding: const EdgeInsets.all(15.0),
-        child: Column(
-          children: [
-            // List of selected items
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.all(8),
-                itemCount: widget.cartItems.length,
-                itemBuilder: (context, index) {
-                  final item = widget.cartItems[index];
-                  final itemTotal = item.item.price * item.quantity;
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                  itemCount: widget.cartItems.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final item = widget.cartItems[index];
+                    final itemTotal = item.item.price * item.quantity;
 
-                  return Card(
-                    elevation: 2,
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
+                    return Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                       child: Row(
                         children: [
-                          /// ITEM NAME
-                          Expanded(
-                            child: Text(
-                              item.item.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                              ),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.asset(
+                              item.item.image,
+                              width: 56,
+                              height: 56,
+                              fit: BoxFit.cover,
                             ),
                           ),
-
-                          /// QUANTITY
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.grey.shade200,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              "x${item.quantity}",
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-
                           const SizedBox(width: 12),
-
-                          /// PRICE
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    VegMark(type: item.item.type, size: 12),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        item.item.name,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppText.body(
+                                          size: 15,
+                                          weight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  "${item.quantity} × ₹${item.item.price.toStringAsFixed(0)}",
+                                  style: AppText.body(
+                                    size: 13,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                           Text(
                             "₹${itemTotal.toStringAsFixed(0)}",
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: Color(0xFF2E7D32),
+                            style: AppText.display(
+                              size: 18,
+                              weight: FontWeight.w500,
+                              color: AppColors.accentSoft,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
-            ),
 
-            const SizedBox(height: 10),
-
-            // Total section
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 8,
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    "Total Amount",
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    "₹ ${getTotalAmount().toStringAsFixed(0)}",
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF2E7D32),
+              // Total section
+              Container(
+                margin: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Row(
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Order total",
+                          style: AppText.body(
+                            size: 13,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                        Text(
+                          "$itemCount item${itemCount == 1 ? '' : 's'}",
+                          style: AppText.body(
+                            size: 13,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    const Spacer(),
+                    Text(
+                      "₹${getTotalAmount().toStringAsFixed(0)}",
+                      style: AppText.display(size: 30),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
 
       // ---------------- Bottom Button ----------------
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.all(16),
-        child: SizedBox(
-          height: 55,
-          child: ElevatedButton(
-            onPressed: _isPlacing
-                ? null
-                : () async {
-                    bool confirmed = await confirmPlaceOrder();
-                    if (confirmed) {
-                      placeOrder();
-                    }
-                  },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2E7D32),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: SizedBox(
+                height: 58,
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _isPlacing
+                      ? null
+                      : () async {
+                          bool confirmed = await confirmPlaceOrder();
+                          if (confirmed) {
+                            placeOrder();
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: AppColors.bg,
+                    disabledBackgroundColor: AppColors.accentDeep,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: _isPlacing
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            color: AppColors.text,
+                            strokeWidth: 2.5,
+                          ),
+                        )
+                      : Text(
+                          "Place order · ₹${getTotalAmount().toStringAsFixed(0)}",
+                          style: AppText.body(
+                            size: 16,
+                            weight: FontWeight.w700,
+                            color: AppColors.bg,
+                          ),
+                        ),
+                ),
               ),
             ),
-            child: _isPlacing
-                ? const CircularProgressIndicator(color: Colors.white)
-                : const Text(
-                    "Place Order",
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
           ),
         ),
       ),

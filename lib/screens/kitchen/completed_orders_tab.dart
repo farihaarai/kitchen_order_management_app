@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/services/kitchen_service.dart';
+import 'package:kitchen_order_mgmt_app/widgets/kitchen/kitchen_empty_state.dart';
 import 'package:kitchen_order_mgmt_app/widgets/kitchen/session_completed_card.dart';
 
 class CompletedOrdersTab extends StatelessWidget {
@@ -17,52 +19,37 @@ class CompletedOrdersTab extends StatelessWidget {
           return Center(
             child: Text(
               "Error: ${snapshot.error}",
-              style: const TextStyle(color: Colors.red),
+              style: AppText.body(color: AppColors.nonVeg),
             ),
           );
         }
 
         // If no data or no ready sessions
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(child: Text("No completed sessions"));
+          return const KitchenEmptyState(
+            icon: Icons.room_service_outlined,
+            title: "No tables waiting for the bill",
+            subtitle: "When a table's food is ready, its session shows up here.",
+          );
         }
 
-        // Data format:
-        // { sessionId : [orderDocs] }
-        final sessions = snapshot.data!;
+        // Data format: { sessionId : [orderDocs] }
+        final sessionList = snapshot.data!.entries.toList();
 
-        // Convert map to list so it can be shown in ListView
-        final sessionList = sessions.entries.toList();
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 440,
+            mainAxisExtent: 360,
+            crossAxisSpacing: 20,
+            mainAxisSpacing: 20,
+          ),
+          itemCount: sessionList.length,
+          itemBuilder: (context, index) {
+            final sessionId = sessionList[index].key;
+            final docs = sessionList[index].value;
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            int columns = 1;
-
-            if (constraints.maxWidth > 1200) {
-              columns = 3;
-            } else if (constraints.maxWidth > 700) {
-              columns = 2;
-            }
-
-            return AnimatedSwitcher(
-              duration: Duration(seconds: 1),
-              child: GridView.builder(
-                padding: const EdgeInsets.all(12),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 1.6,
-                ),
-                itemCount: sessionList.length,
-                itemBuilder: (context, index) {
-                  final sessionId = sessionList[index].key;
-                  final docs = sessionList[index].value;
-
-                  return SessionCompletedCard(sessionId: sessionId, docs: docs);
-                },
-              ),
-            );
+            return SessionCompletedCard(sessionId: sessionId, docs: docs);
           },
         );
       },

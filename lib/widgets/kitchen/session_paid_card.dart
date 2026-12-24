@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 
 class SessionPaidCard extends StatelessWidget {
   final String sessionId; // Unique session id
@@ -23,12 +24,10 @@ class SessionPaidCard extends StatelessWidget {
     // Total amount for the whole session
     double total = 0;
 
-    // Loop through each order in this session
     for (var doc in docs) {
       final data = doc.data() as Map<String, dynamic>;
       final items = (data['items'] as List?) ?? [];
 
-      // Loop through items of the order
       for (var item in items) {
         final name = item['name'];
         final price = (item['price'] as num).toDouble();
@@ -45,43 +44,61 @@ class SessionPaidCard extends StatelessWidget {
     // ------------------------------------------------------------
     // UI Card
     // ------------------------------------------------------------
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      elevation: 3,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusGeometry.circular(12),
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.line),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Table number
-            Text(
-              "Table $tableNo",
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-
-            const SizedBox(height: 6),
-
-            // Combined item list
-            ...combined.entries.map((e) => Text("${e.key} x${e.value}")),
-
-            const SizedBox(height: 6),
-
-            // Total paid amount
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                "Paid: ₹ ${total.toStringAsFixed(0)}",
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.green,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text("Table $tableNo", style: AppText.display(size: 22)),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.vegDeep,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  "PAID",
+                  style: AppText.body(
+                    size: 11,
+                    weight: FontWeight.w700,
+                    color: AppColors.vegSoft,
+                    letterSpacing: 2,
+                  ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Combined item list
+          ...combined.entries.map(
+            (e) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text(
+                "${e.key} × ${e.value}",
+                style: AppText.body(size: 14, color: AppColors.textSoft),
+              ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 12),
+
+          // Total paid amount
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              "₹${total.toStringAsFixed(0)}",
+              style: AppText.display(size: 22, color: AppColors.vegSoft),
+            ),
+          ),
+        ],
       ),
     );
   }

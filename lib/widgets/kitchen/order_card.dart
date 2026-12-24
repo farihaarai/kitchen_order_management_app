@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/services/kitchen_service.dart';
 
 class OrderCard extends StatefulWidget {
@@ -15,6 +18,7 @@ class _OrderCardState extends State<OrderCard>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
+  Timer? _ticker; // refreshes the "x min" waiting time
 
   @override
   void initState() {
@@ -33,20 +37,35 @@ class _OrderCardState extends State<OrderCard>
     if (isRedo) {
       _controller.repeat(reverse: true); // blinking border
     }
+
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _ticker?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  // Top stripe colour for each status
+  Color _statusColor(String status) {
+    if (status == 'pending') return AppColors.accent;
+    if (status == 'preparing') return AppColors.amber;
+    if (status == 'ready') return AppColors.veg;
+    return AppColors.muted;
   }
 
   @override
   Widget build(BuildContext context) {
     final data = widget.doc.data() as Map<String, dynamic>;
     final docId = widget.doc.id;
-    final status = data['status'];
+    final status = (data['status'] ?? 'pending').toString();
     final tableNumber = (data['tableNumber'] as num?)?.toInt() ?? 0;
+    final orderNo = data['orderNo'];
+    final isRedo = (data['isRedo'] ?? false) == true;
 
     final items = (data['items'] as List?) ?? [];
     final visibleItems = items.take(5).toList();
@@ -56,192 +75,190 @@ class _OrderCardState extends State<OrderCard>
         ? data['time'] as Timestamp
         : null;
     final DateTime? time = ts?.toDate();
+    final waitingMins = time == null
+        ? 0
+        : DateTime.now().difference(time).inMinutes;
+    final isLate = waitingMins >= 10;
+
+    final statusColor = _statusColor(status);
+    final qtyColor = status == 'preparing'
+        ? AppColors.amberSoft
+        : AppColors.accentSoft;
+
     return AnimatedBuilder(
       animation: _animation,
       builder: (context, child) {
-        final data = widget.doc.data() as Map<String, dynamic>;
-        final isRedo = data['isRedo'] ?? false;
-
         return Container(
           decoration: BoxDecoration(
             border: isRedo
-                ? Border.all(color: Colors.red, width: _animation.value)
+                ? Border.all(color: AppColors.nonVeg, width: _animation.value)
                 : null,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(20),
           ),
           child: child,
         );
       },
-      child: Card(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        elevation: 3,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    "Table $tableNumber",
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(width: 10),
-                  if ((data['isRedo'] ?? false) == true)
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.red,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.refresh, color: Colors.white, size: 12),
-                          SizedBox(width: 3),
-                          Text(
-                            "REDO",
-                            style: TextStyle(color: Colors.white, fontSize: 10),
-                          ),
-                        ],
-                      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+        color: AppColors.surfaceAlt,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Status stripe
+            Container(height: 4, color: statusColor),
+            Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header: table + waiting time
+            Row(
+              children: [
+                Text("Table $tableNumber", style: AppText.display(size: 26)),
+                const SizedBox(width: 10),
+                if (isRedo)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
                     ),
-                  const Spacer(),
-                  Text(
-                    time != null
-                        ? "${time.hour}:${time.minute.toString().padLeft(2, '0')}"
-                        : "--:--",
-                    style: TextStyle(color: Colors.grey),
+                    decoration: BoxDecoration(
+                      color: AppColors.nonVeg,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.refresh_rounded,
+                          color: AppColors.text,
+                          size: 13,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          "REDO",
+                          style: AppText.body(
+                            size: 11,
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isLate ? AppColors.nonVeg : Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    minutesAgo(time),
+                    style: AppText.mono(
+                      size: 14,
+                      color: isLate ? AppColors.kitchenBg : qtyColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isRedo
+                  ? "Remake for this table"
+                  : "Order #${orderNo ?? '-'}  ·  ${time != null ? "${time.hour}:${time.minute.toString().padLeft(2, '0')}" : "--:--"}",
+              style: AppText.body(size: 13, color: AppColors.muted),
+            ),
+            const SizedBox(height: 14),
 
-              // Items in order
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ...visibleItems.map((item) {
-                    final qty = (item['quantity'] as num?)?.toInt() ?? 0;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+            // Items in order
+            ...visibleItems.map((item) {
+              final qty = (item['quantity'] as num?)?.toInt() ?? 0;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 34,
                       child: Text(
-                        "${item['name']} x$qty",
-                        style: const TextStyle(fontSize: 15),
-                      ),
-                    );
-                  }),
-
-                  if (remaining > 0)
-                    GestureDetector(
-                      onTap: () => _showFullOrder(context, tableNumber, items),
-                      child: Text(
-                        "+$remaining more",
-                        style: const TextStyle(
-                          color: Colors.blueAccent,
-                          fontWeight: FontWeight.bold,
+                        "$qty×",
+                        style: AppText.body(
+                          size: 16,
+                          weight: FontWeight.w700,
+                          color: qtyColor,
                         ),
                       ),
                     ),
-                ],
-              ),
-
-              const Spacer(),
-
-              // const SizedBox(height: 10),
-              Container(
-                padding: EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-                decoration: BoxDecoration(
-                  color: status == 'pending'
-                      ? Colors.red.shade100
-                      : status == 'preparing'
-                      ? Colors.orange.shade100
-                      : status == 'ready'
-                      ? Colors.green.shade100
-                      : Colors.blue.shade100,
-                  borderRadius: BorderRadius.circular(6),
+                    Expanded(
+                      child: Text(
+                        "${item['name']}",
+                        style: AppText.body(size: 16),
+                      ),
+                    ),
+                  ],
                 ),
-                child: Text(
-                  status.toString().toUpperCase(),
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: status == 'pending'
-                        ? Colors.red
-                        : status == 'preparing'
-                        ? Colors.orange
-                        : status == "ready"
-                        ? Colors.green
-                        : Colors.blue,
+              );
+            }),
+
+            if (remaining > 0)
+              GestureDetector(
+                onTap: () => _showFullOrder(context, tableNumber, items),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    "+$remaining more",
+                    style: AppText.body(
+                      weight: FontWeight.w700,
+                      color: AppColors.accentSoft,
+                    ),
                   ),
                 ),
               ),
 
-              SizedBox(height: 10),
+            const SizedBox(height: 16),
 
-              // ACTIVE TAB BUTTONS
-              if (!widget.isCompleted && status == 'pending')
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orange,
-                      padding: EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () {
-                      KitchenService().updateOrderStatus(docId, 'preparing');
-                    },
-                    child: const Text(
-                      "START PREPARING",
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                )
-              else if (!widget.isCompleted && status == 'preparing')
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
-                      padding: EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () {
-                      KitchenService().updateOrderStatus(docId, 'ready');
-                    },
-                    child: const Text(
-                      "MARK READY",
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                )
-              // COMPLETED TAB BUTTON
-              else if (widget.isCompleted && status == 'ready')
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue,
-                      padding: EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () {
-                      KitchenService().updateOrderStatus(docId, 'paid');
-                    },
-                    child: const Text(
-                      "MARK PAID",
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+            // ACTIVE TAB BUTTONS
+            if (!widget.isCompleted && status == 'pending')
+              _CardButton(
+                label: "Start preparing",
+                filled: true,
+                color: AppColors.accent,
+                onPressed: () {
+                  KitchenService().updateOrderStatus(docId, 'preparing');
+                },
+              )
+            else if (!widget.isCompleted && status == 'preparing')
+              _CardButton(
+                label: "Mark ready",
+                filled: false,
+                color: AppColors.amber,
+                textColor: AppColors.amberSoft,
+                onPressed: () {
+                  KitchenService().updateOrderStatus(docId, 'ready');
+                },
+              )
+            // COMPLETED TAB BUTTON
+            else if (widget.isCompleted && status == 'ready')
+              _CardButton(
+                label: "Mark paid",
+                filled: true,
+                color: AppColors.veg,
+                onPressed: () {
+                  KitchenService().updateOrderStatus(docId, 'paid');
+                },
+              ),
+          ],
+        ),
+            ),
+          ],
+        ),
         ),
       ),
     );
@@ -253,12 +270,9 @@ class _OrderCardState extends State<OrderCard>
       barrierColor: Colors.black54,
       builder: (_) {
         return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
           insetPadding: const EdgeInsets.all(24),
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(22),
             constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -266,32 +280,16 @@ class _OrderCardState extends State<OrderCard>
                 /// HEADER
                 Row(
                   children: [
-                    const Icon(
-                      Icons.table_restaurant,
-                      color: Color(0xFF2E7D32),
-                      size: 26,
-                    ),
-
-                    const SizedBox(width: 8),
-
-                    Text(
-                      "Table $tableNumber",
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
+                    Text("Table $tableNumber", style: AppText.display(size: 24)),
                     const Spacer(),
                     IconButton(
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(Icons.close_rounded),
+                      color: AppColors.muted,
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
                 ),
-
                 const Divider(),
-
                 const SizedBox(height: 8),
 
                 /// ITEM LIST
@@ -305,27 +303,21 @@ class _OrderCardState extends State<OrderCard>
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Row(
                             children: [
+                              SizedBox(
+                                width: 40,
+                                child: Text(
+                                  "$qty×",
+                                  style: AppText.body(
+                                    size: 16,
+                                    weight: FontWeight.w700,
+                                    color: AppColors.accentSoft,
+                                  ),
+                                ),
+                              ),
                               Expanded(
                                 child: Text(
                                   item['name'],
-                                  style: const TextStyle(fontSize: 16),
-                                ),
-                              ),
-
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.grey.shade200,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  "x$qty",
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  style: AppText.body(size: 16),
                                 ),
                               ),
                             ],
@@ -335,35 +327,74 @@ class _OrderCardState extends State<OrderCard>
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 16),
 
                 /// CLOSE BUTTON
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2E7D32),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text(
-                      "CLOSE",
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
+                _CardButton(
+                  label: "Close",
+                  filled: true,
+                  color: AppColors.accent,
+                  onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _CardButton extends StatelessWidget {
+  final String label;
+  final bool filled;
+  final Color color;
+  final Color? textColor;
+  final VoidCallback onPressed;
+
+  const _CardButton({
+    required this.label,
+    required this.filled,
+    required this.color,
+    required this.onPressed,
+    this.textColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+    final text = Text(
+      label,
+      style: AppText.body(
+        size: 15,
+        weight: FontWeight.w700,
+        color: filled ? AppColors.kitchenBg : (textColor ?? color),
+      ),
+    );
+
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: filled
+          ? ElevatedButton(
+              onPressed: onPressed,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                elevation: 0,
+                shape: shape,
+              ),
+              child: text,
+            )
+          : OutlinedButton(
+              onPressed: onPressed,
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: color, width: 1.5),
+                shape: shape,
+              ),
+              child: text,
+            ),
     );
   }
 }

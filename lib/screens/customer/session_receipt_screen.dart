@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/services/order_service.dart';
 
 class SessionReceiptScreen extends StatelessWidget {
@@ -10,13 +11,16 @@ class SessionReceiptScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        title: const Text("Receipt"),
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: AppColors.text,
+        titleSpacing: 0,
+        title: Text("Your bill", style: AppText.display(size: 22)),
       ),
 
-      // Listen to combined session items in real-time
+      // Listen to this session's orders in real-time
       body: StreamBuilder<List<QueryDocumentSnapshot>>(
         stream: OrderService().getSessionOrders(tableNo),
 
@@ -26,11 +30,6 @@ class SessionReceiptScreen extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
 
-          // Map format:
-          // {
-          //   "Burger": {price: 120, quantity: 3},
-          //   "Pizza": {price: 250, quantity: 1}
-          // }
           final orders = snapshot.data!;
 
           // sort orders by orderNo
@@ -46,7 +45,12 @@ class SessionReceiptScreen extends StatelessWidget {
 
           // If no active session (all orders paid)
           if (orders.isEmpty) {
-            return const Center(child: Text("No active session"));
+            return Center(
+              child: Text(
+                "No active session",
+                style: AppText.body(size: 16, color: AppColors.muted),
+              ),
+            );
           }
 
           // Calculate total amount
@@ -67,204 +71,242 @@ class SessionReceiptScreen extends StatelessWidget {
           // Receipt UI
           // ------------------------------------------------------------
           return SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Center(
-                child: Container(
-                  // Limit width for web/tablet
-                  constraints: const BoxConstraints(maxWidth: 400),
-
-                  child: Card(
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          // Restaurant title
-                          const Text(
-                            "ROYAL SPICE",
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Center(
+              child: ConstrainedBox(
+                // Limit width for web/tablet
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  children: [
+                    ClipPath(
+                      clipper: _ZigZagBottomClipper(),
+                      child: Container(
+                        width: double.infinity,
+                        color: AppColors.paper,
+                        padding: const EdgeInsets.fromLTRB(22, 24, 22, 34),
+                        child: Column(
+                          children: [
+                            // Restaurant title
+                            Text(
+                              "ROYAL SPICE",
+                              style: AppText.display(
+                                size: 26,
+                                color: AppColors.paperInk,
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 4),
+                            Text(
+                              "TABLE $tableNo · ${orders.length} ORDER${orders.length == 1 ? '' : 'S'}",
+                              style: AppText.mono(
+                                size: 12,
+                                color: AppColors.paperMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            const _DashedLine(),
 
-                          const SizedBox(height: 4),
+                            // ------------------------------------------------
+                            // Items, grouped by order
+                            // ------------------------------------------------
+                            ...orders.map((doc) {
+                              final data = doc.data() as Map<String, dynamic>;
+                              final orderNo = data['orderNo'];
+                              final items = (data['items'] as List?) ?? [];
 
-                          // Table number
-                          Text("Table No: $tableNo"),
-
-                          const SizedBox(height: 10),
-                          const Divider(),
-
-                          // ------------------------------------------------
-                          // Item list (combined from multiple orders)
-                          // ------------------------------------------------
-                          ...orders.map((doc) {
-                            final data = doc.data() as Map<String, dynamic>;
-                            final orderNo = data['orderNo'];
-                            final items = (data['items'] as List?) ?? [];
-
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const SizedBox(height: 10),
-
-                                Text(
-                                  "Order #$orderNo",
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-
-                                const SizedBox(height: 6),
-
-                                Row(
-                                  children: const [
-                                    Expanded(
-                                      child: Text(
-                                        "Item",
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      "ORDER #$orderNo",
+                                      style: AppText.mono(
+                                        size: 11,
+                                        color: AppColors.paperMuted,
                                       ),
                                     ),
-                                    SizedBox(
-                                      width: 60,
-                                      child: Text(
-                                        "Qty",
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
+                                    const SizedBox(height: 6),
+                                    ...items.map((item) {
+                                      final name = item['name'];
+                                      final price = (item['price'] as num)
+                                          .toDouble();
+                                      final qty = (item['quantity'] as num)
+                                          .toInt();
+                                      final itemTotal = price * qty;
+
+                                      return Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 4,
                                         ),
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: 70,
-                                      child: Text(
-                                        "Amt",
-                                        textAlign: TextAlign.right,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                "$name × $qty",
+                                                style: AppText.mono(size: 14),
+                                              ),
+                                            ),
+                                            Text(
+                                              itemTotal.toStringAsFixed(0),
+                                              style: AppText.mono(size: 14),
+                                            ),
+                                          ],
                                         ),
-                                      ),
-                                    ),
+                                      );
+                                    }),
                                   ],
                                 ),
+                              );
+                            }),
 
-                                const Divider(),
+                            const SizedBox(height: 16),
+                            const _DashedLine(),
+                            const SizedBox(height: 14),
 
-                                ...items.map((item) {
-                                  final name = item['name'];
-                                  final price = (item['price'] as num)
-                                      .toDouble();
-                                  final qty = (item['quantity'] as num).toInt();
-                                  final itemTotal = price * qty;
-
-                                  return Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 4,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        // Item column
-                                        Expanded(
-                                          child: Text(
-                                            name,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                        ),
-
-                                        // Qty column (fixed width)
-                                        SizedBox(
-                                          width: 60,
-                                          child: Text(
-                                            "$qty",
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                        ),
-
-                                        // Amount column (fixed width)
-                                        SizedBox(
-                                          width: 70,
-                                          child: Text(
-                                            "₹${itemTotal.toStringAsFixed(0)}",
-                                            textAlign: TextAlign.right,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }),
-
-                                const Divider(),
-                                const SizedBox(height: 6),
+                            // Total amount
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  "TOTAL",
+                                  style: AppText.body(
+                                    size: 15,
+                                    weight: FontWeight.w700,
+                                    color: AppColors.paperInk,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  "₹${total.toStringAsFixed(0)}",
+                                  style: AppText.display(
+                                    size: 34,
+                                    color: AppColors.paperInk,
+                                  ),
+                                ),
                               ],
-                            );
-                          }),
+                            ),
+                            const SizedBox(height: 18),
 
-                          const SizedBox(height: 10),
-
-                          // Total amount
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                "Total",
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
+                            // "Awaiting payment" stamp
+                            Transform.rotate(
+                              angle: -0.07,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: const Color(0xFFC2410C),
+                                    width: 2.5,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  "AWAITING PAYMENT",
+                                  style: AppText.body(
+                                    size: 14,
+                                    weight: FontWeight.w700,
+                                    color: const Color(0xFFC2410C),
+                                    letterSpacing: 3,
+                                  ),
                                 ),
                               ),
-                              Text(
-                                "₹ ${total.toStringAsFixed(0)}",
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Payment instruction
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline_rounded,
+                            color: AppColors.accentSoft,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              "Please pay at the counter. Your bill updates live as you order more. Thank you!",
+                              style: AppText.body(
+                                size: 14,
+                                color: AppColors.textSoft,
+                                height: 1.4,
                               ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 20),
-
-                          // Payment instruction
-                          const Text(
-                            "Please pay at counter",
-                            style: TextStyle(color: Colors.grey),
-                          ),
-
-                          const SizedBox(height: 10),
-
-                          const Text(
-                            "Thank you!",
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+/// Torn-paper zig-zag along the bottom of the receipt.
+class _ZigZagBottomClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    const tooth = 14.0;
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height - tooth / 2);
+
+    double x = size.width;
+    bool down = true;
+    while (x > 0) {
+      x -= tooth / 2;
+      path.lineTo(
+        x < 0 ? 0 : x,
+        down ? size.height : size.height - tooth / 2,
+      );
+      down = !down;
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+class _DashedLine extends StatelessWidget {
+  const _DashedLine();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final count = (constraints.maxWidth / 9).floor();
+        return Row(
+          children: List.generate(
+            count,
+            (_) => Expanded(
+              child: Container(
+                height: 1.5,
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                color: const Color(0xFFBBA99B),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

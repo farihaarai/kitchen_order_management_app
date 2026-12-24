@@ -1,7 +1,9 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/services/kitchen_service.dart';
+import 'package:kitchen_order_mgmt_app/widgets/kitchen/kitchen_empty_state.dart';
 import 'package:kitchen_order_mgmt_app/widgets/kitchen/order_card.dart';
 
 class ActiveOrdersTab extends StatefulWidget {
@@ -15,6 +17,7 @@ class _ActiveOrdersTabState extends State<ActiveOrdersTab> {
   final AudioPlayer player = AudioPlayer();
 
   int _previousOrderCount = 0;
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
@@ -27,7 +30,7 @@ class _ActiveOrdersTabState extends State<ActiveOrdersTab> {
           return Center(
             child: Text(
               "Error: ${snapshot.error}",
-              style: const TextStyle(color: Colors.red),
+              style: AppText.body(color: AppColors.nonVeg),
             ),
           );
         }
@@ -73,39 +76,172 @@ class _ActiveOrdersTabState extends State<ActiveOrdersTab> {
 
         // If no active orders
         if (orders.isEmpty) {
-          return const Center(child: Text("No active orders"));
+          return const KitchenEmptyState(
+            icon: Icons.soup_kitchen_outlined,
+            title: "No active orders",
+            subtitle: "New orders from the tables appear here with a sound.",
+          );
         }
 
-        // Show orders in a list
+        // Split into the two board columns
+        final newOrders = orders
+            .where((d) => (d.data() as Map<String, dynamic>)['status'] == 'pending')
+            .toList();
+        final preparingOrders = orders
+            .where(
+              (d) => (d.data() as Map<String, dynamic>)['status'] == 'preparing',
+            )
+            .toList();
+
         return LayoutBuilder(
           builder: (context, constraints) {
-            int columns = 1;
-
-            if (constraints.maxWidth > 1200) {
-              columns = 3;
-            } else if (constraints.maxWidth > 700) {
-              columns = 2;
+            // Wide screen: two columns side by side
+            if (constraints.maxWidth >= 900) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _BoardColumn(
+                        label: "NEW",
+                        color: AppColors.accent,
+                        docs: newOrders,
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: _BoardColumn(
+                        label: "PREPARING",
+                        color: AppColors.amber,
+                        docs: preparingOrders,
+                      ),
+                    ),
+                  ],
+                ),
+              );
             }
 
-            return AnimatedSwitcher(
-              duration: Duration(seconds: 1),
-              child: GridView.builder(
-                padding: const EdgeInsets.all(12),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 1.5,
+            // Narrow screen: one list with section headers
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              children: [
+                _ColumnHeader(
+                  label: "NEW",
+                  color: AppColors.accent,
+                  count: newOrders.length,
                 ),
-                itemCount: orders.length,
-                itemBuilder: (context, index) {
-                  return OrderCard(doc: orders[index]);
-                },
-              ),
+                const SizedBox(height: 12),
+                ...newOrders.map(
+                  (d) => Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: OrderCard(key: ValueKey(d.id), doc: d),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _ColumnHeader(
+                  label: "PREPARING",
+                  color: AppColors.amber,
+                  count: preparingOrders.length,
+                ),
+                const SizedBox(height: 12),
+                ...preparingOrders.map(
+                  (d) => Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: OrderCard(key: ValueKey(d.id), doc: d),
+                  ),
+                ),
+              ],
             );
           },
         );
       },
+    );
+  }
+}
+
+class _BoardColumn extends StatelessWidget {
+  final String label;
+  final Color color;
+  final List<QueryDocumentSnapshot> docs;
+
+  const _BoardColumn({
+    required this.label,
+    required this.color,
+    required this.docs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ColumnHeader(label: label, color: color, count: docs.length),
+        const SizedBox(height: 14),
+        Expanded(
+          child: docs.isEmpty
+              ? Container(
+                  height: 120,
+                  alignment: Alignment.topCenter,
+                  padding: const EdgeInsets.only(top: 30),
+                  child: Text(
+                    "Nothing here",
+                    style: AppText.body(color: AppColors.muted),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  itemCount: docs.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 14),
+                  itemBuilder: (context, index) {
+                    final d = docs[index];
+                    return OrderCard(key: ValueKey(d.id), doc: d);
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ColumnHeader extends StatelessWidget {
+  final String label;
+  final Color color;
+  final int count;
+
+  const _ColumnHeader({
+    required this.label,
+    required this.color,
+    required this.count,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(color: color.withValues(alpha: 0.25), spreadRadius: 5),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          label,
+          style: AppText.body(
+            size: 15,
+            weight: FontWeight.w700,
+            letterSpacing: 2,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text("$count", style: AppText.body(size: 15, color: AppColors.muted)),
+      ],
     );
   }
 }

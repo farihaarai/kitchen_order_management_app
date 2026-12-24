@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:kitchen_order_mgmt_app/core/data/category_data.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/enums/menu_category.dart';
 
+/// Horizontal row of category pills (Starters, Curries, ...).
 class CategorySelector extends StatelessWidget {
   final MenuCategory selectedCategory;
   final Function(MenuCategory) onCategorySelected;
@@ -15,48 +17,42 @@ class CategorySelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 130,
-      child: ListView.builder(
+      height: 44,
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         itemCount: categoryItems.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final category = categoryItems[index];
-          bool isSelected = category.category == selectedCategory;
+          final isSelected = category.category == selectedCategory;
 
           return GestureDetector(
-            onTap: () {
-              onCategorySelected(category.category);
-            },
-            child: Padding(
-              padding: EdgeInsetsGeometry.symmetric(horizontal: 10),
-              child: Column(
+            onTap: () => onCategorySelected(category.category),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.only(left: 4, right: 16),
+              decoration: BoxDecoration(
+                color: isSelected ? AppColors.accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: isSelected ? AppColors.accent : AppColors.lineSoft,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: isSelected
-                          ? Border.all(
-                              color: const Color.fromARGB(255, 15, 190, 24),
-                              width: 4,
-                            )
-                          : null,
-                      image: DecorationImage(
-                        image: AssetImage(category.image),
-                        fit: BoxFit.cover,
-                      ),
-                    ),
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundImage: AssetImage(category.image),
                   ),
-                  SizedBox(height: 6),
+                  const SizedBox(width: 8),
                   Text(
                     category.title,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      color: isSelected ? Colors.black : Colors.grey,
+                    style: AppText.body(
+                      size: 14,
+                      weight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected ? AppColors.bg : AppColors.textSoft,
                     ),
                   ),
                 ],

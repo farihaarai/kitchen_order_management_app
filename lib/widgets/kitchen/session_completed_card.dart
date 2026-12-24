@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/services/kitchen_service.dart';
 
 class SessionCompletedCard extends StatelessWidget {
@@ -23,13 +24,14 @@ class SessionCompletedCard extends StatelessWidget {
     // ------------------------------------------------------------
     Map<String, Map<String, dynamic>> combined = {};
     double total = 0;
+    int orderCount = 0;
 
-    // Loop through each order
     for (var doc in docs) {
       final data = doc.data() as Map<String, dynamic>;
 
       final isRedo = data['isRedo'] ?? false;
       if (isRedo) continue; // skip redo orders
+      orderCount++;
 
       final items = (data['items'] as List?) ?? [];
 
@@ -55,118 +57,145 @@ class SessionCompletedCard extends StatelessWidget {
     // ------------------------------------------------------------
     // UI Card
     // ------------------------------------------------------------
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        color: AppColors.surfaceAlt,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Table number header
-            Text(
-              "Table $tableNo",
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
+            Container(height: 4, color: AppColors.veg),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Table + session total
+                    Row(
+                      children: [
+                        Text("Table $tableNo", style: AppText.display(size: 26)),
+                        const Spacer(),
+                        Text(
+                          "₹${total.toStringAsFixed(0)}",
+                          style: AppText.display(
+                            size: 24,
+                            color: AppColors.vegSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "Session · $orderCount order${orderCount == 1 ? '' : 's'} ready",
+                      style: AppText.body(size: 13, color: AppColors.muted),
+                    ),
+                    const SizedBox(height: 14),
 
-            const SizedBox(height: 8),
+                    // Combined item list
+                    ...visibleItems.map((entry) {
+                      final name = entry.key;
+                      final qty = entry.value['quantity'];
 
-            // Combined item list
-            ...visibleItems.map((entry) {
-              final name = entry.key;
-              final qty = entry.value['quantity'];
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Text(
+                          "$name × $qty",
+                          style: AppText.body(
+                            size: 15,
+                            color: AppColors.textSoft,
+                          ),
+                        ),
+                      );
+                    }),
 
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text("$name x$qty"),
-              );
-            }),
+                    if (remaining > 0)
+                      GestureDetector(
+                        onTap: () {
+                          _showFullSession(context, tableNo, combined);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            "+$remaining more",
+                            style: AppText.body(
+                              weight: FontWeight.w700,
+                              color: AppColors.accentSoft,
+                            ),
+                          ),
+                        ),
+                      ),
 
-            if (remaining > 0)
-              GestureDetector(
-                onTap: () {
-                  _showFullSession(context, tableNo, combined);
-                },
-                child: Text(
-                  "+$remaining more",
-                  style: const TextStyle(
-                    color: Colors.blue,
-                    fontWeight: FontWeight.bold,
-                  ),
+                    const Spacer(),
+
+                    // ------------------------------------------------------------
+                    // REDO AND MARK PAID BUTTONS
+                    // ------------------------------------------------------------
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 50,
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.nonVeg,
+                                side: const BorderSide(
+                                  color: AppColors.nonVeg,
+                                  width: 1.5,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: Text(
+                                "Redo",
+                                style: AppText.body(
+                                  size: 15,
+                                  weight: FontWeight.w700,
+                                  color: AppColors.nonVeg,
+                                ),
+                              ),
+                              onPressed: () {
+                                _showRedoDialog(context, docs);
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: SizedBox(
+                            height: 50,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.veg,
+                                foregroundColor: AppColors.kitchenBg,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              icon: const Icon(Icons.payments_rounded, size: 18),
+                              label: Text(
+                                "Mark paid",
+                                style: AppText.body(
+                                  size: 15,
+                                  weight: FontWeight.w700,
+                                  color: AppColors.kitchenBg,
+                                ),
+                              ),
+                              onPressed: () {
+                                KitchenService().markSessionPaid(sessionId);
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-
-            const Spacer(),
-
-            // Session total amount
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                "Total: ₹ ${total.toStringAsFixed(0)}",
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            // ------------------------------------------------------------
-            // MARK PAID BUTTON AND REDO BUTTON
-            // ------------------------------------------------------------
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      elevation: 3,
-                    ),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text(
-                      "REDO",
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    onPressed: () {
-                      _showRedoDialog(context, docs);
-                    },
-                  ),
-                ),
-
-                const SizedBox(width: 10),
-
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2E7D32),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      elevation: 3,
-                    ),
-                    icon: const Icon(Icons.payments),
-                    label: const Text(
-                      "MARK PAID",
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    onPressed: () {
-                      KitchenService().markSessionPaid(sessionId);
-                    },
-                  ),
-                ),
-              ],
             ),
           ],
         ),
@@ -184,12 +213,9 @@ class SessionCompletedCard extends StatelessWidget {
       barrierColor: Colors.black54,
       builder: (_) {
         return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
           insetPadding: const EdgeInsets.all(24),
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(22),
             constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -197,32 +223,16 @@ class SessionCompletedCard extends StatelessWidget {
                 /// HEADER
                 Row(
                   children: [
-                    const Icon(
-                      Icons.table_restaurant,
-                      color: Color(0xFF2E7D32),
-                      size: 28,
-                    ),
-                    const SizedBox(width: 8),
-
-                    Text(
-                      "Table $tableNo",
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
+                    Text("Table $tableNo", style: AppText.display(size: 24)),
                     const Spacer(),
-
                     IconButton(
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(Icons.close_rounded),
+                      color: AppColors.muted,
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
                 ),
-
                 const Divider(),
-
                 const SizedBox(height: 8),
 
                 /// ITEM LIST
@@ -234,26 +244,19 @@ class SessionCompletedCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(
                       children: [
-                        Expanded(
+                        SizedBox(
+                          width: 40,
                           child: Text(
-                            name,
-                            style: const TextStyle(fontSize: 16),
+                            "$qty×",
+                            style: AppText.body(
+                              size: 16,
+                              weight: FontWeight.w700,
+                              color: AppColors.accentSoft,
+                            ),
                           ),
                         ),
-
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade200,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            "x$qty",
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                        Expanded(
+                          child: Text(name, style: AppText.body(size: 16)),
                         ),
                       ],
                     ),
@@ -265,20 +268,21 @@ class SessionCompletedCard extends StatelessWidget {
                 /// FOOTER BUTTON
                 SizedBox(
                   width: double.infinity,
+                  height: 50,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2E7D32),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      backgroundColor: AppColors.accent,
+                      elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     onPressed: () => Navigator.pop(context),
-                    child: const Text(
-                      "CLOSE",
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                    child: Text(
+                      "Close",
+                      style: AppText.body(
+                        weight: FontWeight.w700,
+                        color: AppColors.kitchenBg,
                       ),
                     ),
                   ),
@@ -323,23 +327,13 @@ class SessionCompletedCard extends StatelessWidget {
       context: context,
       builder: (_) {
         return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
           child: Container(
             width: 500,
-            padding: EdgeInsets.all(20),
+            padding: const EdgeInsets.all(22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  "Select items to redo",
-                  style: TextStyle(
-                    color: Color(0xFF2E7D32),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 24,
-                  ),
-                ),
+                Text("Select items to redo", style: AppText.display(size: 24)),
 
                 const SizedBox(height: 20),
 
@@ -357,15 +351,15 @@ class SessionCompletedCard extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     item['name'],
-                                    style: const TextStyle(fontSize: 16),
+                                    style: AppText.body(size: 16),
                                   ),
                                 ),
 
                                 //  Minus Button
                                 IconButton(
                                   icon: const Icon(
-                                    Icons.remove,
-                                    color: Colors.red,
+                                    Icons.remove_circle_outline_rounded,
+                                    color: AppColors.nonVeg,
                                   ),
                                   onPressed: () {
                                     if (selected[i] > 0) {
@@ -376,19 +370,23 @@ class SessionCompletedCard extends StatelessWidget {
                                   },
                                 ),
 
-                                Text(
-                                  "${selected[i]}",
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
+                                SizedBox(
+                                  width: 24,
+                                  child: Text(
+                                    "${selected[i]}",
+                                    textAlign: TextAlign.center,
+                                    style: AppText.body(
+                                      size: 16,
+                                      weight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
 
                                 //  Plus Button
                                 IconButton(
                                   icon: const Icon(
-                                    Icons.add,
-                                    color: Color(0xFF2E7D32),
+                                    Icons.add_circle_outline_rounded,
+                                    color: AppColors.veg,
                                   ),
                                   onPressed: () {
                                     if (selected[i] < item['quantity']) {
@@ -398,8 +396,6 @@ class SessionCompletedCard extends StatelessWidget {
                                     }
                                   },
                                 ),
-
-                                // Text("/ ${item['quantity']}"),
                               ],
                             ),
                           );
@@ -418,13 +414,13 @@ class SessionCompletedCard extends StatelessWidget {
                       onPressed: () => Navigator.pop(context),
                       child: Text(
                         "Cancel",
-                        style: TextStyle(
-                          color: Color(0xFF2E7D32),
-                          fontWeight: FontWeight.bold,
+                        style: AppText.body(
+                          weight: FontWeight.w700,
+                          color: AppColors.muted,
                         ),
                       ),
                     ),
-                    SizedBox(width: 10),
+                    const SizedBox(width: 10),
                     ElevatedButton(
                       onPressed: () async {
                         List<Map<String, dynamic>> redoItems = [];
@@ -441,7 +437,9 @@ class SessionCompletedCard extends StatelessWidget {
 
                         if (redoItems.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text("Select at least one item")),
+                            const SnackBar(
+                              content: Text("Select at least one item"),
+                            ),
                           );
                           return;
                         }
@@ -456,12 +454,12 @@ class SessionCompletedCard extends StatelessWidget {
                         Navigator.pop(context);
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2E7D32),
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppColors.nonVeg,
+                        elevation: 0,
                       ),
                       child: Text(
-                        "REDO",
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        "Send redo",
+                        style: AppText.body(weight: FontWeight.w700),
                       ),
                     ),
                   ],

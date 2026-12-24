@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:kitchen_order_mgmt_app/services/kitchen_service.dart';
+import 'package:kitchen_order_mgmt_app/widgets/kitchen/kitchen_empty_state.dart';
 import 'package:kitchen_order_mgmt_app/widgets/kitchen/redo_order_card.dart';
 
 class RedoOrdersTab extends StatelessWidget {
@@ -8,6 +9,12 @@ class RedoOrdersTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const empty = KitchenEmptyState(
+      icon: Icons.refresh_rounded,
+      title: "No redo orders",
+      subtitle: "Dishes sent back for a remake are listed here.",
+    );
+
     return StreamBuilder<QuerySnapshot>(
       stream: KitchenService().getRedoOrdersStream(),
       builder: (context, snapshot) {
@@ -16,14 +23,12 @@ class RedoOrdersTab extends StatelessWidget {
         }
 
         if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-          return const Center(child: Text("No redo orders"));
+          return empty;
         }
 
         final docs = snapshot.data!.docs.where((doc) {
           final data = doc.data() as Map<String, dynamic>;
-          return data['isRedo'] == true
-          // && data['status'] != 'paid'
-          ;
+          return data['isRedo'] == true;
         }).toList();
 
         docs.sort((a, b) {
@@ -33,13 +38,29 @@ class RedoOrdersTab extends StatelessWidget {
         });
 
         if (docs.isEmpty) {
-          return Center(child: Text("No redo orders"));
+          return empty;
         }
 
-        return ListView.builder(
-          itemCount: docs.length,
-          itemBuilder: (context, index) {
-            return RedoOrderCard(doc: docs[index]);
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final available = constraints.maxWidth - 56;
+            final cardWidth = available < 400 ? available : 400.0;
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
+              child: Wrap(
+                spacing: 20,
+                runSpacing: 20,
+                children: docs
+                    .map(
+                      (doc) => SizedBox(
+                        width: cardWidth,
+                        child: RedoOrderCard(doc: doc),
+                      ),
+                    )
+                    .toList(),
+              ),
+            );
           },
         );
       },

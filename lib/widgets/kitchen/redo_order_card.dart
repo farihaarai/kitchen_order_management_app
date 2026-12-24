@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 
 class RedoOrderCard extends StatelessWidget {
   final QueryDocumentSnapshot doc;
@@ -11,79 +12,61 @@ class RedoOrderCard extends StatelessWidget {
     final data = doc.data() as Map<String, dynamic>;
 
     final tableNumber = (data['tableNumber'] as num?)?.toInt() ?? 0;
-    final status = data['status'];
+    final status = (data['status'] ?? '').toString();
 
     final items = (data['items'] as List?) ?? [];
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      elevation: 3,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusGeometry.circular(12),
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.nonVeg.withValues(alpha: 0.6)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  "Table $tableNumber",
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text("Table $tableNumber", style: AppText.display(size: 22)),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.nonVeg,
+                  borderRadius: BorderRadius.circular(6),
                 ),
-
-                const SizedBox(width: 8),
-
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.red,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: const Text(
-                    "REDO",
-                    style: TextStyle(color: Colors.white, fontSize: 10),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 10),
-
-            ...items.map((item) {
-              final qty = (item['quantity'] as num?)?.toInt() ?? 0;
-
-              return Padding(
-                padding: EdgeInsets.symmetric(vertical: 2),
                 child: Text(
-                  "${item['name']} x$qty",
-                  style: TextStyle(fontSize: 15),
+                  "REDO",
+                  style: AppText.body(size: 11, weight: FontWeight.w700),
                 ),
-              );
-            }),
-
-            const SizedBox(height: 10),
-
-            Container(
-              padding: EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade200,
-                borderRadius: BorderRadius.circular(6),
               ),
+              const Spacer(),
+              Text(
+                status.toUpperCase(),
+                style: AppText.body(
+                  size: 12,
+                  weight: FontWeight.w700,
+                  color: AppColors.muted,
+                  letterSpacing: 1,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          ...items.map((item) {
+            final qty = (item['quantity'] as num?)?.toInt() ?? 0;
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
               child: Text(
-                status.toString().toUpperCase(),
-                style: TextStyle(fontWeight: FontWeight.bold),
+                "${item['name']} × $qty",
+                style: AppText.body(size: 15, color: AppColors.textSoft),
               ),
-            ),
-          ],
-        ),
+            );
+          }),
+        ],
       ),
     );
   }
