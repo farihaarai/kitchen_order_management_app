@@ -3,8 +3,7 @@ import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/screens/kitchen/active_orders_tab.dart';
 import 'package:kitchen_order_mgmt_app/screens/kitchen/completed_orders_tab.dart';
 import 'package:kitchen_order_mgmt_app/screens/kitchen/paid_orders_tab.dart';
-// Redo tab hidden for now (planned for next semester)
-// import 'package:kitchen_order_mgmt_app/screens/kitchen/redo_orders_tab.dart';
+import 'package:kitchen_order_mgmt_app/screens/kitchen/redo_orders_tab.dart';
 import 'package:kitchen_order_mgmt_app/services/kitchen_service.dart';
 
 // Main Kitchen Dashboard Screen
@@ -20,7 +19,7 @@ class KitchenScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3, // was 4 — Redo tab hidden for now
+      length: 4,
       child: Scaffold(
         backgroundColor: AppColors.kitchenBg,
         appBar: AppBar(
@@ -131,14 +130,14 @@ class KitchenScreen extends StatelessWidget {
                       },
                     ),
 
-                    // Redo orders — hidden for now
-                    // StreamBuilder<int>(
-                    //   stream: KitchenService().getRedoOrdersCount(null),
-                    //   builder: (context, snapshot) {
-                    //     final count = snapshot.data ?? 0;
-                    //     return Tab(text: "Redo · $count");
-                    //   },
-                    // ),
+                    // Redo orders
+                    StreamBuilder<int>(
+                      stream: KitchenService().getRedoOrdersCount(null),
+                      builder: (context, snapshot) {
+                        final count = snapshot.data ?? 0;
+                        return Tab(text: "Redo · $count");
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -151,7 +150,7 @@ class KitchenScreen extends StatelessWidget {
             ActiveOrdersTab(),
             CompletedOrdersTab(),
             PaidOrdersTab(),
-            // RedoOrdersTab(), // hidden for now
+            RedoOrdersTab(),
           ],
         ),
       ),
