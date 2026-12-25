@@ -1,40 +1,13 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/services/analytics_service.dart';
+import 'package:kitchen_order_mgmt_app/widgets/admin/chart_helpers.dart';
 
+/// Sales by hour: orange line with a soft fill underneath.
 class SalesChart extends StatelessWidget {
   final DateTime? selectedDate;
   const SalesChart({super.key, this.selectedDate});
-
-  double calculateInterval(double maxValue) {
-    const int labelCount = 6;
-
-    double interval = maxValue / (labelCount - 1);
-
-    if (interval <= 10) {
-      interval = interval.ceilToDouble();
-    } else if (interval <= 100) {
-      interval = (interval / 10).ceil() * 10;
-    } else if (interval <= 1000) {
-      interval = (interval / 100).ceil() * 100;
-    } else if (interval <= 5000) {
-      interval = (interval / 500).ceil() * 500;
-    } else {
-      interval = (interval / 1000).ceil() * 1000;
-    }
-
-    return interval;
-  }
-
-  String formatHour(double value) {
-    int hour = value.toInt();
-
-    final period = hour >= 12 ? "PM" : "AM";
-    int formattedHour = hour % 12;
-    if (formattedHour == 0) formattedHour = 12;
-
-    return "$formattedHour $period";
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,151 +15,105 @@ class SalesChart extends StatelessWidget {
       stream: AnalyticsService().getHourlySales(selectedDate),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return const Center(child: Text("No sales yet"));
+          return const Center(child: CircularProgressIndicator());
         }
 
         final data = snapshot.data!;
-
-        final sortedEntries = data.entries.toList()
-          ..sort((a, b) => a.key.compareTo(b.key));
-
-        final spots = sortedEntries
-            .map((e) => FlSpot(e.key.toDouble(), e.value))
-            .toList();
-
-        if (spots.isEmpty) {
-          spots.add(const FlSpot(0, 0));
+        if (data.values.every((v) => v == 0)) {
+          return ChartHelpers.empty("No paid orders yet");
         }
 
-        double maxValue = spots.map((e) => e.y).reduce((a, b) => a > b ? a : b);
+        // One point for every hour of the day (hours with no sales = 0)
+        final spots = List.generate(
+          24,
+          (h) => FlSpot(h.toDouble(), data[h] ?? 0),
+        );
 
-        if (maxValue == 0) {
-          maxValue = 100;
-        }
+        final maxValue = spots.map((e) => e.y).reduce((a, b) => a > b ? a : b);
+        final interval = ChartHelpers.niceInterval(maxValue);
 
-        double interval = calculateInterval(maxValue);
-        double maxY = interval * 5;
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              "Revenue by Hour",
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        return LineChart(
+          LineChartData(
+            minX: 0,
+            maxX: 23,
+            minY: 0,
+            maxY: interval * 5,
+            gridData: FlGridData(
+              show: true,
+              drawVerticalLine: false,
+              horizontalInterval: interval,
+              getDrawingHorizontalLine: (value) =>
+                  FlLine(color: ChartHelpers.grid, strokeWidth: 1),
             ),
-
-            const SizedBox(height: 12),
-
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8, bottom: 8),
-                child: LineChart(
-                  LineChartData(
-                    minX: 0,
-                    maxX: 23,
-                    minY: 0,
-                    maxY: maxY,
-
-                    gridData: FlGridData(
-                      show: true,
-                      horizontalInterval: interval,
-                      drawVerticalLine: true,
-                      getDrawingHorizontalLine: (value) {
-                        return FlLine(
-                          color: Colors.grey.withOpacity(0.15),
-                          strokeWidth: 1,
-                        );
-                      },
-
-                      getDrawingVerticalLine: (value) {
-                        return FlLine(
-                          color: Colors.grey.withOpacity(0.15),
-                          strokeWidth: 1,
-                        );
-                      },
-                    ),
-
-                    borderData: FlBorderData(
-                      show: true,
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-
-                    titlesData: FlTitlesData(
-                      leftTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          interval: interval,
-                          reservedSize: 70,
-                          getTitlesWidget: (value, meta) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: Text(
-                                value >= 1000
-                                    ? "₹${(value / 1000).toStringAsFixed(1)}k"
-                                    : "₹${value.toInt()}",
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            );
-                          },
-                        ),
+            borderData: FlBorderData(show: false),
+            titlesData: FlTitlesData(
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  interval: interval,
+                  reservedSize: 52,
+                  getTitlesWidget: (value, meta) => Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChartHelpers.axisText(ChartHelpers.money(value)),
+                  ),
+                ),
+              ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  interval: 3,
+                  reservedSize: 28,
+                  getTitlesWidget: (value, meta) {
+                    if (value % 3 != 0) return const SizedBox();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: ChartHelpers.axisText(
+                        ChartHelpers.hourLabel(value),
                       ),
-
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          interval: 3,
-                          getTitlesWidget: (value, meta) {
-                            if (value % 3 != 0) {
-                              return const SizedBox();
-                            }
-
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                formatHour(value),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-
-                      topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-
-                      rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-                    ),
-
-                    lineTouchData: LineTouchData(
-                      touchTooltipData: LineTouchTooltipData(
-                        getTooltipItems: (spots) {
-                          return spots.map((spot) {
-                            return LineTooltipItem(
-                              "${formatHour(spot.x)} • ${spot.y >= 1000 ? "₹${(spot.y / 1000).toStringAsFixed(1)}k" : "₹${spot.y.toInt()}"}",
-                              const TextStyle(color: Colors.white),
-                            );
-                          }).toList();
-                        },
-                      ),
-                    ),
-
-                    lineBarsData: [
-                      LineChartBarData(
-                        spots: spots,
-                        isCurved: true,
-                        color: Colors.blue,
-                        barWidth: 3,
-                        dotData: FlDotData(show: true),
-                      ),
+                    );
+                  },
+                ),
+              ),
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+            ),
+            lineTouchData: LineTouchData(
+              touchTooltipData: LineTouchTooltipData(
+                getTooltipColor: (_) => AppColors.surface,
+                getTooltipItems: (touched) => touched.map((spot) {
+                  return LineTooltipItem(
+                    "${ChartHelpers.hourLabel(spot.x)} · ${ChartHelpers.money(spot.y)}",
+                    AppText.body(size: 13, weight: FontWeight.w700),
+                  );
+                }).toList(),
+              ),
+            ),
+            lineBarsData: [
+              LineChartBarData(
+                spots: spots,
+                isCurved: true,
+                preventCurveOverShooting: true,
+                color: AppColors.accent,
+                barWidth: 3,
+                dotData: FlDotData(show: false),
+                belowBarData: BarAreaData(
+                  show: true,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.accent.withValues(alpha: 0.35),
+                      AppColors.accent.withValues(alpha: 0.0),
                     ],
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

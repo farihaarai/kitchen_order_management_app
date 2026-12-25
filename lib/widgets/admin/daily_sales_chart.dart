@@ -1,9 +1,14 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/services/analytics_service.dart';
+import 'package:kitchen_order_mgmt_app/widgets/admin/chart_helpers.dart';
 
+/// Daily sales for the last 7 days: one bar per day, today highlighted.
 class DailySalesChart extends StatelessWidget {
   const DailySalesChart({super.key});
+
+  static const _dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   @override
   Widget build(BuildContext context) {
@@ -14,108 +19,96 @@ class DailySalesChart extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
 
-        final data = snapshot.data!;
+        // The service fills the map oldest day first, so this order is
+        // "6 days ago ... today" (keys are weekdays: 1 = Mon ... 7 = Sun).
+        final entries = snapshot.data!.entries.toList();
+        if (entries.isEmpty) return ChartHelpers.empty("No sales yet");
 
-        final entries = data.entries.toList()
-          ..sort((a, b) => a.key.compareTo(b.key));
+        final todayIndex = entries.length - 1;
+        double maxValue = entries
+            .map((e) => e.value)
+            .reduce((a, b) => a > b ? a : b);
+        if (maxValue == 0) maxValue = 100;
+        final interval = ChartHelpers.niceInterval(maxValue);
 
-        final spots = entries
-            .map((e) => FlSpot(e.key.toDouble(), e.value))
-            .toList();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              "7 Day Sales Trend",
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        return BarChart(
+          BarChartData(
+            minY: 0,
+            maxY: interval * 5,
+            alignment: BarChartAlignment.spaceAround,
+            gridData: FlGridData(
+              show: true,
+              drawVerticalLine: false,
+              horizontalInterval: interval,
+              getDrawingHorizontalLine: (value) =>
+                  FlLine(color: ChartHelpers.grid, strokeWidth: 1),
             ),
-
-            const SizedBox(height: 10),
-
-            Expanded(
-              child: LineChart(
-                LineChartData(
-                  minY: 0,
-
-                  gridData: FlGridData(
-                    show: true,
-                    getDrawingHorizontalLine: (value) {
-                      return FlLine(color: Colors.grey.withOpacity(.15));
-                    },
+            borderData: FlBorderData(show: false),
+            titlesData: FlTitlesData(
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  interval: interval,
+                  reservedSize: 52,
+                  getTitlesWidget: (value, meta) => Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChartHelpers.axisText(ChartHelpers.money(value)),
                   ),
-
-                  borderData: FlBorderData(show: false),
-
-                  titlesData: FlTitlesData(
-                    leftTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 50,
-                        getTitlesWidget: (value, meta) {
-                          return Text(
-                            "₹${value.toInt()}",
-                            style: const TextStyle(fontSize: 11),
-                          );
-                        },
-                      ),
-                    ),
-
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        interval: 1,
-                        getTitlesWidget: (value, meta) {
-                          const days = [
-                            "",
-                            "Mon",
-                            "Tue",
-                            "Wed",
-                            "Thu",
-                            "Fri",
-                            "Sat",
-                            "Sun",
-                          ];
-
-                          int dayIndex = value.toInt();
-
-                          if (dayIndex < 1 || dayIndex > 7) {
-                            return const SizedBox();
-                          }
-
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              days[dayIndex],
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    topTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false),
-                    ),
-
-                    rightTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false),
-                    ),
-                  ),
-
-                  lineBarsData: [
-                    LineChartBarData(
-                      spots: spots,
-                      isCurved: true,
-                      color: Colors.blue,
-                      barWidth: 3,
-                      dotData: FlDotData(show: true),
-                    ),
-                  ],
                 ),
               ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 28,
+                  getTitlesWidget: (value, meta) {
+                    final i = value.toInt();
+                    if (i < 0 || i >= entries.length) return const SizedBox();
+                    final label = i == todayIndex
+                        ? "Today"
+                        : _dayNames[entries[i].key - 1];
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: ChartHelpers.axisText(label),
+                    );
+                  },
+                ),
+              ),
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
             ),
-          ],
+            barTouchData: BarTouchData(
+              touchTooltipData: BarTouchTooltipData(
+                getTooltipColor: (_) => AppColors.surface,
+                getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                  return BarTooltipItem(
+                    ChartHelpers.money(rod.toY),
+                    AppText.body(size: 13, weight: FontWeight.w700),
+                  );
+                },
+              ),
+            ),
+            barGroups: List.generate(entries.length, (i) {
+              return BarChartGroupData(
+                x: i,
+                barRods: [
+                  BarChartRodData(
+                    toY: entries[i].value,
+                    color: i == todayIndex
+                        ? AppColors.accent
+                        : ChartHelpers.dimBar,
+                    width: 26,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(6),
+                    ),
+                  ),
+                ],
+              );
+            }),
+          ),
         );
       },
     );

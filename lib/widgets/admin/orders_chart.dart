@@ -1,40 +1,13 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:kitchen_order_mgmt_app/core/theme/app_theme.dart';
 import 'package:kitchen_order_mgmt_app/services/analytics_service.dart';
+import 'package:kitchen_order_mgmt_app/widgets/admin/chart_helpers.dart';
 
+/// Orders by hour: amber bars, one per hour of the day.
 class OrdersChart extends StatelessWidget {
   final DateTime? selectedDate;
   const OrdersChart({super.key, this.selectedDate});
-
-  double calculateInterval(double maxValue) {
-    const int labelCount = 6;
-
-    double interval = maxValue / (labelCount - 1);
-
-    if (interval <= 10) {
-      interval = interval.ceilToDouble();
-    } else if (interval <= 100) {
-      interval = (interval / 10).ceil() * 10;
-    } else if (interval <= 1000) {
-      interval = (interval / 100).ceil() * 100;
-    } else if (interval <= 5000) {
-      interval = (interval / 500).ceil() * 500;
-    } else {
-      interval = (interval / 1000).ceil() * 1000;
-    }
-
-    return interval;
-  }
-
-  String formatHour(double value) {
-    int hour = value.toInt();
-
-    final period = hour >= 12 ? "PM" : "AM";
-    int formattedHour = hour % 12;
-    if (formattedHour == 0) formattedHour = 12;
-
-    return "$formattedHour $period";
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,147 +15,93 @@ class OrdersChart extends StatelessWidget {
       stream: AnalyticsService().getHourlyOrders(selectedDate),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return const Center(child: Text("No orders yet"));
+          return const Center(child: CircularProgressIndicator());
         }
 
         final data = snapshot.data!;
-
-        final sortedEntries = data.entries.toList()
-          ..sort((a, b) => a.key.compareTo(b.key));
-
-        final spots = sortedEntries
-            .map((e) => FlSpot(e.key.toDouble(), e.value.toDouble()))
-            .toList();
-
-        if (spots.isEmpty) {
-          spots.add(const FlSpot(0, 0));
+        if (data.values.every((v) => v == 0)) {
+          return ChartHelpers.empty("No orders yet");
         }
 
-        double maxValue = spots.map((e) => e.y).reduce((a, b) => a > b ? a : b);
-        if (maxValue == 0) {
-          maxValue = 5;
-        }
+        final maxValue = data.values
+            .reduce((a, b) => a > b ? a : b)
+            .toDouble();
+        final interval = ChartHelpers.niceInterval(maxValue < 5 ? 5 : maxValue);
 
-        double interval = calculateInterval(maxValue);
-        double maxY = interval * 5;
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              "Orders by Hour",
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        return BarChart(
+          BarChartData(
+            minY: 0,
+            maxY: interval * 5,
+            alignment: BarChartAlignment.spaceAround,
+            gridData: FlGridData(
+              show: true,
+              drawVerticalLine: false,
+              horizontalInterval: interval,
+              getDrawingHorizontalLine: (value) =>
+                  FlLine(color: ChartHelpers.grid, strokeWidth: 1),
             ),
-
-            const SizedBox(height: 12),
-
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8, bottom: 8),
-                child: LineChart(
-                  LineChartData(
-                    minX: 0,
-                    maxX: 23,
-                    minY: 0,
-                    maxY: maxY,
-
-                    gridData: FlGridData(
-                      show: true,
-                      drawVerticalLine: true,
-                      horizontalInterval: interval,
-                      getDrawingHorizontalLine: (value) {
-                        return FlLine(
-                          color: Colors.grey.withOpacity(0.15),
-                          strokeWidth: 1,
-                        );
-                      },
-                      getDrawingVerticalLine: (value) {
-                        return FlLine(
-                          color: Colors.grey.withOpacity(0.15),
-                          strokeWidth: 1,
-                        );
-                      },
-                    ),
-
-                    borderData: FlBorderData(
-                      show: true,
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-
-                    titlesData: FlTitlesData(
-                      leftTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          interval: interval,
-                          reservedSize: 50,
-                          getTitlesWidget: (value, meta) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: Text(
-                                value.toInt().toString(),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          interval: 3,
-                          getTitlesWidget: (value, meta) {
-                            if (value % 3 != 0) {
-                              return const SizedBox();
-                            }
-
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                formatHour(value),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-
-                      topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-
-                      rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-                    ),
-
-                    lineTouchData: LineTouchData(
-                      touchTooltipData: LineTouchTooltipData(
-                        getTooltipItems: (spots) {
-                          return spots.map((spot) {
-                            return LineTooltipItem(
-                              "${formatHour(spot.x)} • ${spot.y.toInt()} orders",
-                              const TextStyle(color: Colors.white),
-                            );
-                          }).toList();
-                        },
-                      ),
-                    ),
-
-                    lineBarsData: [
-                      LineChartBarData(
-                        spots: spots,
-                        isCurved: true,
-                        color: Colors.blue,
-                        barWidth: 3,
-                        dotData: FlDotData(show: true),
-                      ),
-                    ],
+            borderData: FlBorderData(show: false),
+            titlesData: FlTitlesData(
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  interval: interval,
+                  reservedSize: 40,
+                  getTitlesWidget: (value, meta) => Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChartHelpers.axisText(value.toInt().toString()),
                   ),
                 ),
               ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 28,
+                  getTitlesWidget: (value, meta) {
+                    if (value.toInt() % 3 != 0) return const SizedBox();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: ChartHelpers.axisText(
+                        ChartHelpers.hourLabel(value),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
             ),
-          ],
+            barTouchData: BarTouchData(
+              touchTooltipData: BarTouchTooltipData(
+                getTooltipColor: (_) => AppColors.surface,
+                getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                  return BarTooltipItem(
+                    "${ChartHelpers.hourLabel(group.x)} · ${rod.toY.toInt()} orders",
+                    AppText.body(size: 13, weight: FontWeight.w700),
+                  );
+                },
+              ),
+            ),
+            barGroups: List.generate(24, (h) {
+              return BarChartGroupData(
+                x: h,
+                barRods: [
+                  BarChartRodData(
+                    toY: (data[h] ?? 0).toDouble(),
+                    color: AppColors.amber,
+                    width: 8,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(4),
+                    ),
+                  ),
+                ],
+              );
+            }),
+          ),
         );
       },
     );
